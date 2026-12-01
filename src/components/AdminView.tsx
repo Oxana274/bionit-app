@@ -83,6 +83,8 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
   const [orders, setOrders] = useState(initial.orders);
   const [employees, setEmployees] = useState(initial.employees);
   const [employeeSearch, setEmployeeSearch] = useState("");
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<"all" | "active" | "inactive" | "archived">("active");
+  const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
   const [orderUpdating, setOrderUpdating] = useState<string | null>(null);
   const [roleUpdating, setRoleUpdating] = useState<string | null>(null);
   const [employeeModalOpen, setEmployeeModalOpen] = useState(false);
@@ -144,16 +146,17 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
       .replace(/ё/g, "е")
       .replace(/\s+/g, " ");
 
-    if (!query) return employees;
-
-    return employees.filter((employee) =>
-      employee.fullName
+    return employees.filter((employee) => {
+      const matchesQuery = !query || employee.fullName
         .toLocaleLowerCase("ru-RU")
         .replace(/ё/g, "е")
         .replace(/\s+/g, " ")
-        .includes(query)
-    );
-  }, [employees, employeeSearch]);
+        .includes(query);
+      const matchesStatus =
+        employeeStatusFilter === "all" || employee.status === employeeStatusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [employees, employeeSearch, employeeStatusFilter]);
 
   const metrics = useMemo(
     () => [
@@ -237,6 +240,38 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
     } finally {
       setRoleUpdating(null);
     }
+  };
+
+  const updateEmployeeStatus = async (employee: AdminEmployeeRow, status: "active" | "inactive" | "archived") => {
+    const actionLabel = status === "active" ? "восстановить доступ" : status === "inactive" ? "деактивировать" : "перевести в архив";
+    Modal.confirm({
+      title: `Подтвердить действие: ${actionLabel}?`,
+      content: status === "active"
+        ? `Сотрудник ${employee.fullName} снова сможет входить в приложение.`
+        : `Сотрудник ${employee.fullName} потеряет доступ к приложению. История обучения и другие данные сохранятся.`,
+      okText: "Подтвердить",
+      cancelText: "Отмена",
+      okButtonProps: { danger: status !== "active" },
+      onOk: async () => {
+        setStatusUpdating(employee.id);
+        try {
+          const response = await fetch(`/api/admin/employees/${employee.id}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status })
+          });
+          const body = await response.json() as { error?: string; status?: AdminEmployeeRow["status"] };
+          if (!response.ok || !body.status) throw new Error(body.error ?? "Не удалось изменить статус сотрудника.");
+          setEmployees(current => current.map(item => item.id === employee.id ? { ...item, status: body.status! } : item));
+          void message.success(status === "active" ? "Доступ сотрудника восстановлен" : status === "inactive" ? "Сотрудник деактивирован" : "Сотрудник перемещён в архив");
+        } catch (error) {
+          void message.error(error instanceof Error ? error.message : "Ошибка изменения статуса");
+          throw error;
+        } finally {
+          setStatusUpdating(null);
+        }
+      }
+    });
   };
 
   const addEmployee = async (values: NewEmployeeValues) => {
@@ -501,10 +536,48 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
           value={employee.role}
           options={ROLE_OPTIONS}
           loading={roleUpdating === employee.id}
-          disabled={roleUpdating !== null}
+          disabled={roleUpdating !== null || employee.status !== "active"}
           onChange={(role) => void updateRole(employee.id, role)}
           style={{ width: 180 }}
         />
+      )
+    },
+    {
+      title: "Действия",
+      key: "employeeStatusActions",
+      width: 190,
+      fixed: "right",
+      render: (_, employee) => employee.status === "active" ? (
+        <Button
+          danger
+          size="small"
+          loading={statusUpdating === employee.id}
+          disabled={statusUpdating !== null}
+          onClick={() => updateEmployeeStatus(employee, "inactive")}
+        >
+          Деактивировать
+        </Button>
+      ) : (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <Button
+            size="small"
+            loading={statusUpdating === employee.id}
+            disabled={statusUpdating !== null}
+            onClick={() => updateEmployeeStatus(employee, "active")}
+          >
+            Восстановить
+          </Button>
+          {employee.status !== "archived" ? (
+            <Button
+              size="small"
+              danger
+              disabled={statusUpdating !== null}
+              onClick={() => updateEmployeeStatus(employee, "archived")}
+            >
+              В архив
+            </Button>
+          ) : null}
+        </div>
       )
     }
   ];
@@ -647,13 +720,25 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
               ),
               children: (
                 <div className="admin-table-wrap">
-                  <div style={{ maxWidth: 380, marginBottom: 16 }}>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
                     <Input
                       allowClear
                       value={employeeSearch}
                       onChange={(event) => setEmployeeSearch(event.target.value)}
                       placeholder="Поиск сотрудника по ФИО"
                       aria-label="Поиск сотрудника по ФИО"
+                      style={{ maxWidth: 380 }}
+                    />
+                    <Select
+                      value={employeeStatusFilter}
+                      onChange={setEmployeeStatusFilter}
+                      style={{ width: 210 }}
+                      options={[
+                        { value: "active", label: "Действующие" },
+                        { value: "inactive", label: "Неактивные" },
+                        { value: "archived", label: "Архив" },
+                        { value: "all", label: "Все сотрудники" }
+                      ]}
                     />
                   </div>
                   <Table<AdminEmployeeRow>
@@ -666,7 +751,7 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
                         ? "Сотрудники с таким ФИО не найдены"
                         : "Нет сотрудников"
                     }}
-                    scroll={{ x: 1050 }}
+                    scroll={{ x: 1240 }}
                   />
                 </div>
               )
