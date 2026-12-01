@@ -481,9 +481,9 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
     {
       title: "Сотрудник",
       key: "employee",
-      width: 240,
+      width: 300,
       render: (_, employee) => (
-        <div className="table-person">
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
           <span className="mini-avatar">
             {employee.fullName
               .split(" ")
@@ -491,9 +491,43 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
               .slice(0, 2)
               .join("")}
           </span>
-          <div className="table-primary">
-            <strong>{employee.fullName}</strong>
-            <span>Таб. № {employee.employeeNumber}</span>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 7 }}>
+            <div className="table-primary">
+              <strong>{employee.fullName}</strong>
+              <span>Таб. № {employee.employeeNumber}</span>
+            </div>
+            {employee.status === "active" ? (
+              <Button
+                danger
+                size="small"
+                loading={statusUpdating === employee.id}
+                disabled={statusUpdating !== null}
+                onClick={() => updateEmployeeStatus(employee, "inactive")}
+              >
+                Деактивировать
+              </Button>
+            ) : (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <Button
+                  size="small"
+                  loading={statusUpdating === employee.id}
+                  disabled={statusUpdating !== null}
+                  onClick={() => updateEmployeeStatus(employee, "active")}
+                >
+                  Восстановить
+                </Button>
+                {employee.status !== "archived" ? (
+                  <Button
+                    size="small"
+                    danger
+                    disabled={statusUpdating !== null}
+                    onClick={() => updateEmployeeStatus(employee, "archived")}
+                  >
+                    В архив
+                  </Button>
+                ) : null}
+              </div>
+            )}
           </div>
         </div>
       )
@@ -542,44 +576,6 @@ export function AdminView({ initial }: { initial: AdminDashboardData }) {
         />
       )
     },
-    {
-      title: "Действия",
-      key: "employeeStatusActions",
-      width: 190,
-      fixed: "right",
-      render: (_, employee) => employee.status === "active" ? (
-        <Button
-          danger
-          size="small"
-          loading={statusUpdating === employee.id}
-          disabled={statusUpdating !== null}
-          onClick={() => updateEmployeeStatus(employee, "inactive")}
-        >
-          Деактивировать
-        </Button>
-      ) : (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <Button
-            size="small"
-            loading={statusUpdating === employee.id}
-            disabled={statusUpdating !== null}
-            onClick={() => updateEmployeeStatus(employee, "active")}
-          >
-            Восстановить
-          </Button>
-          {employee.status !== "archived" ? (
-            <Button
-              size="small"
-              danger
-              disabled={statusUpdating !== null}
-              onClick={() => updateEmployeeStatus(employee, "archived")}
-            >
-              В архив
-            </Button>
-          ) : null}
-        </div>
-      )
-    }
   ];
 
   return (
